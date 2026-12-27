@@ -49,7 +49,9 @@ def read_frames(path, start, end, batch=32):
     if sys.platform == "darwin":
         cmd += ["-hwaccel", "auto"]
     cmd += ["-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", str(path),
-            "-map", "0:v:0", "-vf", f"fps={FPS},scale={SIZE}:{SIZE}:flags=area",
+            "-map", "0:v:0",
+            # round=up picks the frame a player would be showing at that moment.
+            "-vf", f"fps={FPS}:start_time=0:round=up,scale={SIZE}:{SIZE}:flags=area",
             "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
     frame_bytes = SIZE * SIZE * 3
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
@@ -80,25 +82,31 @@ def load_model(name="small"):
     return model.eval().to(device), device
 
 
-def embed_video(path, start, end, model, device, progress=None):
-    """One row of numbers per frame, describing what the frame shows."""
+def embed_batches(path, start, end, model, device):
+    """Yield one row of numbers per frame, describing what the frame shows."""
     import torch
     from torch.nn.functional import normalize
 
     mean = torch.tensor([0.485, 0.456, 0.406], device=device).view(1, 3, 1, 1)
     std = torch.tensor([0.229, 0.224, 0.225], device=device).view(1, 3, 1, 1)
-    rows, done = [], 0
-    with torch.inference_mode():
-        for frames in read_frames(path, start, end):
+    for frames in read_frames(path, start, end):
+        with torch.inference_mode():
             x = torch.from_numpy(frames.copy()).to(device).permute(0, 3, 1, 2).float() / 255
             out = model.forward_features((x - mean) / std)
             # Whole-image summary plus the average of the local patches.
             both = torch.cat([normalize(out["x_norm_clstoken"], dim=1),
                               normalize(out["x_norm_patchtokens"].mean(1), dim=1)], dim=1)
-            rows.append(both.float().cpu().numpy())
-            done += len(frames)
-            if progress:
-                progress(done, round((end - start) * FPS))
+            rows = both.float().cpu().numpy()
+        yield rows
+
+
+def embed_video(path, start, end, model, device, progress=None):
+    rows, done = [], 0
+    for batch in embed_batches(path, start, end, model, device):
+        rows.append(batch)
+        done += len(batch)
+        if progress:
+            progress(done, round((end - start) * FPS))
     if done < FPS:
         raise PipelineError(f"Got only {done} frames from {path}. Check the trim times.")
     return np.concatenate(rows)
@@ -189,7 +197,9 @@ class Alignment:
         return np.interp(t, self.time_a, self.time_b)
 
 
-def align(emb_a, emb_b, band_s=8.0, smooth_s=0.5):
+def align(emb_a, emb_b, len_a=None, len_b=None, band_s=8.0, smooth_s=0.5):
+    """len_a, len_b: exact seconds from the first to the last row, when the rows
+    are not spaced at exactly FPS."""
     sim = similarity_matrix(emb_a, emb_b)
     path = warp_path(sim, band_s)
     i, j = path[:, 0], path[:, 1]
@@ -202,7 +212,8 @@ def align(emb_a, emb_b, band_s=8.0, smooth_s=0.5):
     matched = np.maximum.accumulate(np.clip(matched, 0, m - 1))
 
     off_line = np.abs(j - i * (m - 1) / max(n - 1, 1))
-    time_a, time_b = steps / FPS, matched / FPS
+    time_a = steps * ((n - 1) / FPS if len_a is None else len_a) / (n - 1)
+    time_b = matched * ((m - 1) / FPS if len_b is None else len_b) / (m - 1)
     return Alignment(time_a, time_b, time_b - time_a, path,
                      float(np.mean(off_line >= band_s * FPS - 1))), sim
 

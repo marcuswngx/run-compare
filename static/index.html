@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run compare</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+
+<main>
+  <div class="players">
+    <section class="player" data-side="a" aria-label="Run A"></section>
+    <section class="player" data-side="b" aria-label="Run B"></section>
+  </div>
+
+  <div class="stills" hidden>
+    <figure><figcaption>Start: run A, run B</figcaption><img data-still="a-start" alt="Start of run A"><img data-still="b-start" alt="Start of run B"></figure>
+    <figure><figcaption>Finish: run A, run B</figcaption><img data-still="a-finish" alt="Finish of run A"><img data-still="b-finish" alt="Finish of run B"></figure>
+  </div>
+
+  <p id="status" role="status"></p>
+
+  <div id="comparison" hidden>
+    <div class="chart-head">
+      <h2>Time gap at the same spot</h2>
+      <span>Line going up: A is gaining. Going down: B is gaining.</span>
+      <button id="add-sector">Add sector marker</button>
+    </div>
+    <div id="chart"></div>
+    <table id="sectors">
+      <thead><tr><th>Sector</th><th>Run A</th><th>Run B</th><th>Difference</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</main>
+
+<template id="player">
+  <header><strong></strong><span class="name"></span><button class="replace">Change video</button></header>
+  <div class="screen">
+    <video muted playsinline preload="auto"></video>
+    <button class="choose"></button>
+  </div>
+  <input type="file" accept="video/mp4,video/quicktime,.mp4,.mov" hidden>
+  <div class="controls">
+    <div class="timeline"><div class="bar"><div class="run"></div></div><div class="head"></div>
+      <div class="mark start" title="Start. Drag to adjust"></div><div class="mark finish" title="Finish. Drag to adjust"></div></div>
+    <div class="buttons">
+      <button class="back" title="Back 1 frame (←). Hold Shift for 10" aria-label="Back 1 frame">−1</button>
+      <button class="play" title="Play or pause (space)">Play</button>
+      <button class="forward" title="Forward 1 frame (→). Hold Shift for 10" aria-label="Forward 1 frame">+1</button>
+      <span class="clock"></span>
+      <button class="set-start" title="Shortcut: S">Set start</button>
+      <button class="set-finish" title="Shortcut: F">Set finish</button>
+    </div>
+    <div class="time">Run time <b></b></div>
+  </div>
+</template>
+
+<script type="module" src="app.js"></script>
+</html>
